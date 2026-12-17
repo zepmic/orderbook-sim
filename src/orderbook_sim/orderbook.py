@@ -4,6 +4,7 @@ from dataclasses import replace
 from decimal import Decimal
 
 from .book import BookSide
+from .events import Event, OrderAdded, OrderCancelled, OrderModified, TradeExecuted
 from .model import DepthSnapshot, Order, OrderType, Side, Trade
 
 
@@ -14,6 +15,27 @@ class OrderBook:
         self.bids = BookSide(Side.BUY)
         self.asks = BookSide(Side.SELL)
         self._resting_ids: set[int] = set()
+        self.events: list[Event] = []
+
+    @classmethod
+    def replay(cls, events: list[Event]) -> "OrderBook":
+        """Build a fresh book by re-applying the recorded actions in order.
+
+        Trade events are skipped: matching is deterministic, so the trades
+        are produced again by replaying the orders that caused them.
+        """
+        book = cls()
+        for event in events:
+            if isinstance(event, OrderAdded):
+                if event.order.order_type is OrderType.LIMIT:
+                    book.add_limit(event.order)
+                else:
+                    book.add_market(event.order)
+            elif isinstance(event, OrderCancelled):
+                book.cancel(event.order_id)
+            elif isinstance(event, OrderModified):
+                book.modify(event.order_id, price=event.price, qty=event.qty)
+        return book
 
     def add_limit(self, order: Order) -> list[Trade]:
         """Match a limit order against the opposite side, then rest what is left.
@@ -34,6 +56,7 @@ class OrderBook:
             side = self.bids if order.side is Side.BUY else self.asks
             side.add(resting)
             self._resting_ids.add(resting.id)
+        self._record_order(order, trades)
         return trades
 
     def add_market(self, order: Order) -> list[Trade]:
@@ -50,7 +73,13 @@ class OrderBook:
             raise ValueError(f"order id {order.id} is already resting on the book")
         opposite = self.asks if order.side is Side.BUY else self.bids
         trades, _ = self._match(order, opposite)
+        self._record_order(order, trades)
         return trades
+
+    def _record_order(self, order: Order, trades: list[Trade]) -> None:
+        """Log a submitted order followed by the trades it produced."""
+        self.events.append(OrderAdded(order))
+        self.events.extend(TradeExecuted(trade) for trade in trades)
 
     def cancel(self, order_id: int) -> Order:
         """Remove a resting order from the book and return it.
@@ -64,6 +93,7 @@ class OrderBook:
         except KeyError:
             order = self.asks.remove(order_id)
         self._resting_ids.discard(order_id)
+        self.events.append(OrderCancelled(order_id))
         return order
 
     def modify(self, order_id: int, *, price: int | None = None, qty: int | None = None) -> Order:
@@ -86,14 +116,18 @@ class OrderBook:
         new_qty = current.qty if qty is None else qty
         if new_price == current.price:
             if new_qty == current.qty:
+                self.events.append(OrderModified(order_id, price, qty))
                 return current
             if new_qty < current.qty:
-                return side.reduce_qty(order_id, new_qty)
+                reduced = side.reduce_qty(order_id, new_qty)
+                self.events.append(OrderModified(order_id, price, qty))
+                return reduced
         side.remove(order_id)
         self._resting_ids.discard(order_id)
         modified = replace(current, price=new_price, qty=new_qty)
         side.add(modified)
         self._resting_ids.add(order_id)
+        self.events.append(OrderModified(order_id, price, qty))
         return modified
 
     def _match(self, order: Order, opposite: BookSide) -> tuple[list[Trade], int]:

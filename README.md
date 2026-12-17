@@ -6,6 +6,10 @@ A limit order book with a matching engine, plus a few simple simulated traders. 
 
 The book holds buy and sell limit orders at price levels (ticks). Incoming orders are matched against it with price-time priority. On top of that, simple agents such as a market maker and noise traders generate order flow, so the book can be observed and measured over time.
 
+## Event log
+
+Every successful add, cancel and modify is appended to `OrderBook.events`, followed by the trades an order produced. `OrderBook.replay(events)` builds a fresh book from such a log. Trade events are not applied during replay, since matching is deterministic and regenerates them.
+
 ## Layout
 
 ```
