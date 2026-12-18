@@ -106,13 +106,20 @@ class OrderBook:
         time priority and goes to the back of the queue for its (possibly
         new) price. Passing None for price or qty leaves it unchanged.
 
-        Raises KeyError if no resting order with the given id exists.
+        Raises KeyError if no resting order with the given id exists, and
+        ValueError if the new price would cross the opposite side, since a
+        modify never matches.
         """
         if order_id not in self._resting_ids:
             raise KeyError(f"no resting order with id {order_id}")
         side = self.bids if self.bids.get(order_id) is not None else self.asks
         current = side.get(order_id)
         new_price = current.price if price is None else price
+        opposite_best = self.asks.best_price() if side is self.bids else self.bids.best_price()
+        if opposite_best is not None and (
+            new_price >= opposite_best if side is self.bids else new_price <= opposite_best
+        ):
+            raise ValueError(f"price {new_price} would cross the opposite side")
         new_qty = current.qty if qty is None else qty
         if new_price == current.price:
             if new_qty == current.qty:

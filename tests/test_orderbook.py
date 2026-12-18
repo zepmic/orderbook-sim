@@ -402,3 +402,13 @@ def test_depth_returns_top_n_levels_per_side_best_first():
 def test_depth_on_empty_book_has_no_levels():
     book = OrderBook()
     assert book.depth(5) == DepthSnapshot(bids=(), asks=())
+
+
+def test_modify_to_crossing_price_is_rejected_and_leaves_book_unchanged():
+    book = OrderBook()
+    book.add_limit(Order(id=1, side=Side.SELL, order_type=OrderType.LIMIT, price=101, qty=1, ts=0))
+    book.add_limit(Order(id=2, side=Side.BUY, order_type=OrderType.LIMIT, price=100, qty=1, ts=1))
+    with pytest.raises(ValueError):
+        book.modify(2, price=101)
+    assert book.best_bid() == 100
+    assert len(book.events) == 2
