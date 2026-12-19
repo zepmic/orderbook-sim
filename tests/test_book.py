@@ -217,3 +217,29 @@ def test_top_levels_rejects_non_positive_n():
     side.add(make_order(1, Side.BUY, 100))
     with pytest.raises(ValueError):
         side.top_levels(0)
+
+
+def test_best_price_updates_after_best_level_is_emptied_and_refilled():
+    side = BookSide(Side.BUY)
+    side.add(make_order(1, Side.BUY, 100))
+    side.add(make_order(2, Side.BUY, 102))
+    side.remove(2)
+    assert side.best_price() == 100
+    side.add(make_order(3, Side.BUY, 102))
+    side.add(make_order(4, Side.BUY, 102))
+    assert side.best_price() == 102
+    assert len(side) == 3
+
+
+def test_len_and_get_track_fills_and_removals():
+    side = BookSide(Side.SELL)
+    side.add(make_order(1, Side.SELL, 100, qty=2))
+    side.add(make_order(2, Side.SELL, 101))
+    side.fill_front(2)
+    assert len(side) == 1
+    assert side.get(1) is None
+    side.remove(2)
+    assert len(side) == 0
+    assert side.best_price() is None
+    with pytest.raises(KeyError):
+        side.remove(2)

@@ -10,11 +10,20 @@ The book holds buy and sell limit orders at price levels (ticks). Incoming order
 
 Every successful add, cancel and modify is appended to `OrderBook.events`, followed by the trades an order produced. `OrderBook.replay(events)` builds a fresh book from such a log. Trade events are not applied during replay, since matching is deterministic and regenerates them.
 
+## Performance
+
+Each book side keeps an index from order id to price level and a heap of price levels, so cancel, lookup and best price do not scan the book. `benchmarks/bench_book.py` times a seeded random flow of limit orders, market orders and cancels:
+
+```bash
+PYTHONPATH=src python benchmarks/bench_book.py 100000 1
+```
+
 ## Layout
 
 ```
 src/orderbook_sim/   source code (order book, matching engine, agents)
 tests/               pytest tests
+benchmarks/          timing script
 ```
 
 ## Examples
