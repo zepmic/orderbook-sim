@@ -14,6 +14,10 @@ Every successful add, cancel and modify is appended to `OrderBook.events`, follo
 
 `SimClock` holds the current time in integer ticks, and `EventQueue` runs scheduled actions in time order. Actions due at the same tick run in the order they were scheduled. `run_until(end)` runs everything due up to `end`, including actions that are scheduled along the way.
 
+## Agents
+
+A trader subclasses `Agent` and overrides `on_time(now)`, `on_market_data(data)` or both. `MarketData` holds a timestamp, a depth snapshot and a tuple of trades. The hooks do not touch the book. They return `NewOrder` and `CancelOrder` requests, where `ref` is a number the agent picks so it can cancel that order later. Nothing connects agents to the clock or the book yet.
+
 ## Performance
 
 Each book side keeps an index from order id to price level and a heap of price levels, so cancel, lookup and best price do not scan the book. `benchmarks/bench_book.py` times a seeded random flow of limit orders, market orders and cancels:
