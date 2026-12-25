@@ -18,7 +18,7 @@ Every successful add, cancel and modify is appended to `OrderBook.events`, follo
 
 A trader subclasses `Agent` and overrides `on_time(now)`, `on_market_data(data)` or both. `MarketData` holds a timestamp, a depth snapshot and a tuple of trades. The hooks do not touch the book. They return `NewOrder` and `CancelOrder` requests, where `ref` is a number the agent picks so it can cancel that order later. Nothing connects agents to the clock or the book yet.
 
-`NoiseTrader` sends orders as a Poisson process with a given rate per tick. Each one has a random side and quantity and is either a market order or a limit order priced near the latest mid price. It takes a `random.Random`, so a seed reproduces the run. It never cancels.
+`NoiseTrader` sends orders as a Poisson process with a given rate per tick. Each one has a random side and quantity and is either a market order or a limit order. Buys are priced at or below the latest mid price and sells at or above it, and the chance of a price falls off with its distance from the mid as a power law. It takes a `random.Random`, so a seed reproduces the run. It never cancels.
 
 ## Performance
 

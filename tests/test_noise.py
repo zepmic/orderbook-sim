@@ -67,17 +67,39 @@ def test_only_one_order_type_at_the_extremes(market_prob, is_market):
 
 def test_limit_price_never_drops_below_one():
     orders = make_trader(start_price=1, market_prob=0.0).on_time(200)
-    assert min(o.price for o in orders) == 1
+    assert {o.price for o in orders if o.side is Side.BUY} == {1}
+
+
+def distance_shares(orders, mid):
+    """Share of limit orders at each distance from mid, on the passive side."""
+    distances = [mid - o.price if o.side is Side.BUY else o.price - mid for o in orders]
+    return {d: distances.count(d) / len(distances) for d in set(distances)}
+
+
+@pytest.mark.parametrize("exponent", [0.0, 1.0, 2.0])
+def test_distance_from_mid_follows_power_law(exponent):
+    trader = make_trader(market_prob=0.0, max_offset=3, offset_exponent=exponent)
+    weights = [(1 + d) ** -exponent for d in range(4)]
+    expected = {d: w / sum(weights) for d, w in enumerate(weights)}
+    assert distance_shares(trader.on_time(40_000), 100) == pytest.approx(expected, abs=0.01)
 
 
 @pytest.mark.parametrize(
     "bid, ask, expected",
-    [(200, 205, 202), (300, None, 300), (None, 400, 400), (None, None, 100)],
+    [
+        (200, 204, (202, 202)),
+        (200, 205, (202, 203)),
+        (300, None, (300, 300)),
+        (None, 400, (400, 400)),
+        (None, None, (100, 100)),
+    ],
 )
 def test_limit_price_follows_market_data(bid, ask, expected):
     trader = make_trader(market_prob=0.0, max_offset=0)
     assert trader.on_market_data(market_data(bid, ask)) == []
-    assert {o.price for o in trader.on_time(100)} == {expected}
+    buy, sell = expected
+    prices = {(o.side, o.price) for o in trader.on_time(100)}
+    assert prices == {(Side.BUY, buy), (Side.SELL, sell)}
 
 
 @pytest.mark.parametrize(
@@ -90,6 +112,8 @@ def test_limit_price_follows_market_data(bid, ask, expected):
         {"start_price": 0},
         {"start_price": 1.5},
         {"max_offset": -1},
+        {"offset_exponent": -0.5},
+        {"offset_exponent": float("nan")},
         {"max_qty": 0},
     ],
 )
